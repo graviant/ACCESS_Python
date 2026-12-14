@@ -39,10 +39,11 @@ MENU = {
     "3": "Экспортировать объекты Access",
     "4": "Подготовить исходники VBA и SQL",
     "5": "Сравнить исходники с выгрузкой",
-    "6": "Создать тестовую копию с правкой VBA",
+    "6": "Пакетное обновление VBA, форм и SQL в тестовой копии",
     "7": "Показать структуру базы по выгрузке",
     "8": "Просмотреть историю операций и изменений",
     "9": "Выбрать другую выгрузку",
+    "T": "Пробный пакет Base_GSO: модуль + форма + SQL",
     "0": "Выход",
 }
 
@@ -218,30 +219,48 @@ def compare_files(snap):
                       else "изменён ") + c.relative for c in changes)
 
 
-def test_copy(snap):
-    from build_test_copy import build
-    changes = differences(snap)
-    candidates = [c for c in changes if c.can_test]
-    if not candidates:
-        print("Нет подходящих изменений VBA. Копия не создана. Access не запускался.")
-        return "Нет изменений VBA для переноса"
-    print("Переносится один объект VBA. SQL и другие правки в новую копию не попадут.")
-    i = pick([c.relative for c in candidates], "Номер файла")
-    if i is None:
+def demo_changes(snap):
+    """Три демонстрационные правки в памяти, независимо от source."""
+    from compare_sources import Change, text_of
+    from prepare_sources import prepare
+    from build_test_copy import checked
+    print("Демо из исходной выгрузки. Ваша папка source не читается и не изменяется.")
+    with TemporaryDirectory(prefix="access_demo_") as tmp:
+        base = Path(tmp) / "baseline"
+        with redirect_stdout(StringIO()):
+            prepare(EXPORTS / snap, base)
+        result = []
+        def add(rel, anchor, replacement):
+            path = base / rel
+            body = text_of(path)
+            if body.count(anchor) != 1 or "GSO_BATCH" in body:
+                raise ValueError(f"Демо не подходит для версии {rel}. Используйте пункт 6.")
+            result.append(Change(rel, path.stem, body, body.replace(anchor, replacement, 1)))
+
+        add("Modules/modPartiesOps.bas", "Option Explicit",
+            "Option Explicit\n' GSO_BATCH")
+        add("Forms/F3_Write_off.cls", "    Me!txtDate = Date\nEnd Sub",
+            '    Me!txtDate = Date\n    Me!cmdOK.Enabled = False\n'
+            '    Me!Auto_Header0.Caption = "ТЕСТ ПАКЕТ"\nEnd Sub')
+        add("Queries/F0_1_GSO_Char.sql", "ORDER BY [Аттестованная характеристика];",
+            "ORDER BY [Аттестованная характеристика] DESC;")
+        return checked(result)
+
+
+def test_copy(snap, demo=False):
+    from build_test_copy import approve, build, select_changes
+    chosen = demo_changes(snap) if demo else select_changes(differences(snap))
+    if chosen is None:
         return None
-    change = candidates[i]
-    change.show()
+    if not chosen:
+        return "Нет подходящих изменений"
     src = database()
     if src.stem.casefold() != "base_gso":
         raise ValueError("Этот модуль тестового импорта настроен только на Base_GSO.accdb.")
-    print(f"Источник: {src}\nТолько новая копия в {TESTS}")
-    print("Используйте доверенную изолированную базу. Возможен автозапуск VBA.")
-    if input("Для создания копии введите ТЕСТ (Enter = отмена): ").strip() != "ТЕСТ":
+    if not approve(src, TESTS, chosen):
         return None
-    result = build(src, TESTS, change, dispatch())
-    print(f"VBA сохранён и проверен повторным чтением: {result}")
-    print("Проверьте компиляцию и работу в тестовой копии Access.")
-    return f"{change.relative} -> {result}"
+    result = build(src, TESTS, chosen, dispatch(), snapshot=snap)
+    return f"{len(chosen)}: " + ", ".join(c.relative for c in chosen) + f" -> {result}"
 
 
 def schema(snap):
@@ -318,12 +337,14 @@ def main():
         print()
         for code, title in MENU.items():
             print(f"  {code}. {title}")
-        action = input("\nВведите номер операции и нажмите Enter: ").strip()
+        action = input("\nВведите номер или T и нажмите Enter: ").strip().upper()
+        if action in ("Т", "Е"):
+            action = "T"  # русская Т или клавиша T в русской раскладке
         if action == "0":
             print("Работа завершена.")
             return 0
         if action not in MENU:
-            print("Выберите пункт от 0 до 9.")
+            print("Выберите пункт от 0 до 9 или T.")
             continue
         previous = True
         print(f"\n{MENU[action]}")
@@ -331,7 +352,7 @@ def main():
             if action == "8":
                 history()
                 continue
-            if action in ("4", "5", "6", "7") and (not snap or snap not in snapshots()):
+            if action in ("4", "5", "6", "7", "T") and (not snap or snap not in snapshots()):
                 raise ValueError("Выберите завершённую выгрузку через 9 или создайте её через 3.")
             if action == "1":
                 import check_access
@@ -344,6 +365,8 @@ def main():
                 detail = export_db() if action == "3" else select_snapshot()
                 if detail:
                     snap = detail
+            elif action == "T":
+                detail = test_copy(snap, demo=True)
             else:
                 detail = {"4": prepare_files, "5": compare_files,
                           "6": test_copy, "7": schema}[action](snap)
@@ -353,7 +376,7 @@ def main():
                    "Отмена" if detail is None else "OK", detail or "Отмена пользователем")
         except Exception as exc:
             print(f"Операция не завершена: {exc}")
-            if action == "6":
+            if action in ("6", "T"):
                 print("Не используйте незавершённые копии UNVERIFIED.accdb.")
             record(action, snap, "Ошибка", type(exc).__name__)
 
