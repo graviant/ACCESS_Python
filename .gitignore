@@ -1,0 +1,10 @@
+.venv/
+.idea/
+__pycache__/
+*.accdb
+*.laccdb
+*.mdb
+*.zip
+exports/
+database/*
+!database/README.md

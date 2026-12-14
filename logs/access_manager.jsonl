@@ -1,0 +1,9 @@
+{"time": "2026-12-13T21:01:31", "action": "Сравнить исходники с выгрузкой", "snapshot": "20261213_194634_097577", "status": "OK", "detail": "Различий нет"}
+{"time": "2026-12-13T21:13:05", "action": "Сравнить исходники с выгрузкой", "snapshot": "20261213_194634_097577", "status": "OK", "detail": "изменён Forms/F3_Write_off.cls"}
+{"time": "2026-12-13T21:13:43", "action": "Создать тестовую копию с правкой VBA", "snapshot": "20261213_194634_097577", "status": "Отмена", "detail": "Отмена пользователем"}
+{"time": "2026-12-13T21:15:02", "action": "Создать тестовую копию с правкой VBA", "snapshot": "20261213_194634_097577", "status": "OK", "detail": "Forms/F3_Write_off.cls -> J:\\Programmation\\ACCESS_Python\\test_copies\\20261213_211457_461426\\Base_GSO_TEST.accdb"}
+{"time": "2026-12-13T21:19:24", "action": "Сравнить исходники с выгрузкой", "snapshot": "20261213_194634_097577", "status": "OK", "detail": "изменён Forms/F3_Write_off.cls"}
+{"time": "2026-12-13T21:20:14", "action": "Сравнить исходники с выгрузкой", "snapshot": "20261213_194634_097577", "status": "OK", "detail": "изменён Forms/F3_Write_off.cls"}
+{"time": "2026-12-13T21:22:16", "action": "Создать тестовую копию с правкой VBA", "snapshot": "20261213_194634_097577", "status": "OK", "detail": "Forms/F3_Write_off.cls -> J:\\Programmation\\ACCESS_Python\\test_copies\\20261213_212211_611620\\Base_GSO_TEST.accdb"}
+{"time": "2026-12-13T21:22:22", "action": "Сравнить исходники с выгрузкой", "snapshot": "20261213_194634_097577", "status": "OK", "detail": "изменён Forms/F3_Write_off.cls"}
+{"time": "2026-12-13T21:24:30", "action": "Сравнить исходники с выгрузкой", "snapshot": "20261213_194634_097577", "status": "OK", "detail": "Различий нет"}
