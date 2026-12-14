@@ -56,6 +56,9 @@ class AccessMock:
         self.writes = []
         self.queries, self.vba = {}, {}
         self.openings = 0
+        self.IsCompiled = False
+        self.compile_calls = []
+        self.modules = [c.name for c in changes if c.kind == "Modules"]
         self.on_reopen = None
         self.reject = None
         self.closed = False
@@ -68,7 +71,13 @@ class AccessMock:
         self.Forms = NS(Item=lambda name: NS(HasModule=True, Module=self.module))
         self.DoCmd = NS(OpenModule=lambda n: self.open("Modules", n),
                         OpenForm=lambda n, view: self.open("Forms", n, view),
+                        RunCommand=self.compile,
                         Close=self.close)
+
+    def compile(self, cmd):
+        assert cmd == 126 and self.openings == 1
+        self.compile_calls.append(list(self.writes))
+        self.IsCompiled = True
 
     def open(self, kind, name, view=1):
         assert view == 1
@@ -81,6 +90,7 @@ class AccessMock:
             if self.reject == self.key:
                 raise ValueError("Имитированная ошибка записи")
             self.writes.append(self.key)
+            self.IsCompiled = False
             self.vba[self.key] = batch.read_module(self.module)
 
     def CurrentDb(self):
@@ -88,7 +98,8 @@ class AccessMock:
 
     def OpenCurrentDatabase(self, path, exclusive):
         assert exclusive and Path(path).name == "UNVERIFIED.accdb"
-        self.CurrentProject = NS(FullName=path)
+        modules = NS(Count=len(self.modules), Item=lambda i: NS(Name=self.modules[i]))
+        self.CurrentProject = NS(FullName=path, AllModules=modules)
         self.openings += 1
         if self.openings == 2 and self.on_reopen:
             self.on_reopen()
@@ -151,6 +162,73 @@ class BatchTest(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), b"simulation only")
         self.assertEqual(self.report()["status"], "ok")
         self.assertTrue(all(o["verify"] == "ok" for o in self.report()["objects"]))
+        self.assertEqual(self.app.compile_calls, [self.app.writes])
+        info = self.report()["vba"]
+        self.assertEqual(info["status"], "ok")
+        self.assertTrue(info["command_requested"])
+        self.assertTrue(info["before_close"] and info["after_reopen"])
+
+    def test_sql_already_compiled(self):
+        self.app.IsCompiled = True
+        self.assertTrue(self.build(self.items[2:4]).exists())
+        self.assertFalse(self.app.compile_calls)
+        self.assertFalse(self.report()["vba"]["command_requested"])
+        self.assertTrue(self.report()["vba"]["after_reopen"])
+
+    def test_sql_compiles_if_needed(self):
+        self.assertTrue(self.build(self.items[2:4]).exists())
+        self.assertEqual(self.app.compile_calls, [self.app.writes])
+
+    def test_only_form_no_standard_module(self):
+        self.app.modules = []
+        self.assertTrue(self.build(self.items[0]).exists())
+        self.assertEqual(self.app.compile_calls, [self.app.writes])
+
+    def test_no_success_if_command_returns_without_compiling(self):
+        self.app.DoCmd.RunCommand = lambda cmd: None
+        self.failed()
+        self.assertEqual(self.app.openings, 1)
+        self.assertEqual(self.report()["phase"], "compile")
+        self.assertEqual(self.report()["vba"]["step"], "after_command")
+        self.assertFalse(self.report()["vba"]["after_command"])
+
+    def test_unavailable_command(self):
+        def fail(cmd):
+            exc = RuntimeError("2046: command unavailable")
+            exc.hresult = -2147352567
+            raise exc
+        self.app.DoCmd.RunCommand = fail
+        self.failed()
+        info = self.report()["vba"]
+        self.assertEqual(info["step"], "run_command")
+        self.assertEqual(info["hresult"], "0x80020009")
+        self.assertEqual(info["status"], "failed")
+        self.assertTrue(all(o["verify"] == "pending" for o in self.report()["objects"]))
+
+    def test_lost_compile_after_reopen(self):
+        self.app.on_reopen = lambda: setattr(self.app, "IsCompiled", False)
+        self.failed()
+        self.assertEqual(self.report()["phase"], "verify_compile")
+        self.assertIs(self.report()["vba"]["after_reopen"], False)
+        self.assertEqual(len(self.app.compile_calls), 1)
+
+    def test_no_false_positive_for_missing_state(self):
+        self.app.on_reopen = lambda: delattr(self.app, "IsCompiled")
+        self.failed()
+        self.assertEqual(self.report()["vba"]["error_type"], "AttributeError")
+
+    def test_strict_boolean(self):
+        for val in ("False", None, 2, object()):
+            with self.assertRaises(ValueError):
+                batch.compiled_state(NS(IsCompiled=val))
+        for val in (-1, True, 1):
+            self.assertIs(batch.compiled_state(NS(IsCompiled=val)), True)
+
+    def test_already_compiled_invalidated_by_changes(self):
+        self.app.IsCompiled = True
+        self.build()
+        self.assertEqual(self.app.compile_calls, [self.app.writes])
+        self.assertFalse(self.report()["vba"]["before"])
 
     def test_previous_single_api(self):
         self.assertTrue(self.build(self.items[1]).is_file())
@@ -172,6 +250,8 @@ class BatchTest(unittest.TestCase):
         self.failed()
         self.assertGreater(len(self.app.writes), 0)
         self.assertEqual(self.report()["phase"], "write")
+        self.assertFalse(self.app.compile_calls)
+        self.assertEqual(self.report()["vba"]["status"], "pending")
 
     def test_readback_mismatch(self):
         self.app.on_reopen = lambda: setattr(self.app.queries["А"], "text", "SELECT 3 AS X;")

@@ -39,11 +39,11 @@ MENU = {
     "3": "Экспортировать объекты Access",
     "4": "Подготовить исходники VBA и SQL",
     "5": "Сравнить исходники с выгрузкой",
-    "6": "Пакетное обновление VBA, форм и SQL в тестовой копии",
+    "6": "Пакетное обновление + компиляция VBA в тестовой копии",
     "7": "Показать структуру базы по выгрузке",
     "8": "Просмотреть историю операций и изменений",
     "9": "Выбрать другую выгрузку",
-    "T": "Пробный пакет Base_GSO: модуль + форма + SQL",
+    "T": "Пробный пакет Base_GSO: модуль + форма + SQL + компиляция VBA",
     "0": "Выход",
 }
 
@@ -248,8 +248,10 @@ def demo_changes(snap):
 
 
 def test_copy(snap, demo=False):
-    from build_test_copy import approve, build, select_changes
-    chosen = demo_changes(snap) if demo else select_changes(differences(snap))
+    import build_test_copy as batch
+    if not callable(getattr(batch, "check_project", None)):
+        raise RuntimeError("Обновите build_test_copy.py вместе с main.py и перезапустите меню.")
+    chosen = demo_changes(snap) if demo else batch.select_changes(differences(snap))
     if chosen is None:
         return None
     if not chosen:
@@ -257,10 +259,11 @@ def test_copy(snap, demo=False):
     src = database()
     if src.stem.casefold() != "base_gso":
         raise ValueError("Этот модуль тестового импорта настроен только на Base_GSO.accdb.")
-    if not approve(src, TESTS, chosen):
+    if not batch.approve(src, TESTS, chosen):
         return None
-    result = build(src, TESTS, chosen, dispatch(), snapshot=snap)
-    return f"{len(chosen)}: " + ", ".join(c.relative for c in chosen) + f" -> {result}"
+    result = batch.build(src, TESTS, chosen, dispatch(), snapshot=snap)
+    listing = ", ".join(c.relative for c in chosen)
+    return f"VBA: компиляция подтверждена | {len(chosen)}: {listing} -> {result}"
 
 
 def schema(snap):

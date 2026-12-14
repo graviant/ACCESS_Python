@@ -14,6 +14,14 @@ from compare_sources import BASE, SNAPSHOT, Change, compare
 
 DATABASE = BASE / "database" / "Base_GSO.accdb"
 OUTPUT = BASE / "test_copies"
+AC_COMPILE_AND_SAVE_ALL_MODULES = 126
+AC_QUIT_SAVE_ALL = 1
+AC_QUIT_SAVE_NONE = 2
+BUILD_VERSION = "VBA 1.2"
+
+
+class CompilationError(RuntimeError):
+    """Нет подтверждения компиляции. Это не всегда ошибка в коде VBA."""
 
 
 def digest(path):
@@ -153,6 +161,7 @@ def approve(source, output, changes):
         print(f"\n{i}/{len(changes)}  [{TAGS[c.kind]}] {c.name}")
         c.show()
     print(f"\nИсточник: {source}\nОдна новая копия в {output}")
+    print("После записи: компиляция проекта VBA и проверка её сохранения при повторном открытии.")
     print("Определения SQL сохраняются без запуска запросов скриптом. "
           "Открытие базы может запустить VBA. Используйте только доверенную "
           "изолированную копию без доступа к рабочим данным.")
@@ -218,11 +227,15 @@ def handle_vba(app, change, phase):
         else:
             check_text(read_module(module), change.old if phase == "before" else change.new)
     finally:
-        app.DoCmd.Close(obj_type, name, 1 if save else 2)
+        # В сессии сверки ничего не записываем. Не посылаем acSaveNo
+        # отдельным объектам: завершаем весь проверочный экземпляр без записи.
+        if phase != "verify":
+            app.DoCmd.Close(obj_type, name, 1 if save else 2)
 
 
 def run_phase(app, changes, phase, report):
     report["phase"] = phase
+    errors = []
     for i, (change, status) in enumerate(zip(changes, report["objects"]), 1):
         title = f"{PHASES[phase]} {i}/{len(changes)}: {change.relative}"
         print(title, flush=True)
@@ -234,29 +247,173 @@ def run_phase(app, changes, phase, report):
         except Exception as exc:
             status[phase] = "error"
             status["error_type"] = type(exc).__name__
+            if phase == "verify":
+                errors.append(f"{title}. {exc}")
+                continue
             raise RuntimeError(f"{title}. {exc}") from exc
         status[phase] = "ok"
+    if phase == "verify":
+        n = len(changes) - len(errors)
+        print(f"Сверка текстов: {n} из {len(changes)}.", flush=True)
+        if errors:
+            raise RuntimeError("\n".join(errors))
 
 
-def access_session(path, changes, dispatch, report):
+def compiled_state(app):
+    # COM VARIANT_BOOL обычно преобразуется pywin32 в bool. Не принимать
+    # None, строку "False" или произвольный COM-объект за подтверждение.
+    value = app.IsCompiled
+    if type(value) not in (bool, int) or value not in (-1, 0, 1):
+        raise ValueError("Access не вернул логическое значение Application.IsCompiled.")
+    return bool(value)
+
+
+def run_compiler(app, info):
+    # Команде Access нужен контекст открытого модуля. Это не запуск процедуры.
+    modules = app.CurrentProject.AllModules
+    name = modules.Item(0).Name if modules.Count else None
+    if name:
+        info["step"] = "open_module"
+        app.DoCmd.OpenModule(name)
+    # При отказе завершаем свой экземпляр Access без сохранения.
+    info["step"] = "run_command"
+    info["command_requested"] = True
+    print("VBA: компиляция и сохранение всех модулей...\n"
+          "Если Access покажет окно ошибки, запишите сообщение и нажмите ОК. "
+          "Не правьте копию вручную.", flush=True)
+    app.DoCmd.RunCommand(AC_COMPILE_AND_SAVE_ALL_MODULES)
+    info["step"] = "after_command"
+    info["after_command"] = compiled_state(app)
+    print(f"VBA: сразу после команды IsCompiled = {info['after_command']}.", flush=True)
+    if not info["after_command"]:
+        raise ValueError("После команды компиляции Application.IsCompiled = False.")
+    # Не закрываем модуль отдельно через acSaveNo. RunCommand(126) уже
+    # запрашивает сохранение. Закрытие файла и проверка при новом открытии
+    # выполняются в access_session без повторного вызова компилятора.
+
+
+def check_project(app, report, log_path, *, reopened):
+    info = report["vba"]
+    report["phase"] = "verify_compile" if reopened else "compile"
+    info.update(status="in_progress", step="reopen_state" if reopened else "initial_state")
+    write_report(log_path, report)
+    try:
+        if reopened:
+            info["after_reopen"] = compiled_state(app)
+            print(f"VBA: после повторного открытия IsCompiled = {info['after_reopen']}.", flush=True)
+            if not info["after_reopen"]:
+                info.update(status="failed", step="reopen_state")
+                print("VBA не подтверждено. Выполняю только диагностику текстов, "
+                      "без перекомпиляции и выпуска копии.", flush=True)
+            else:
+                info.update(status="awaiting_text_check", step="reopened")
+        else:
+            info["before"] = compiled_state(app)
+            if not info["before"]:
+                run_compiler(app, info)
+            else:
+                print("VBA: проект уже скомпилирован. Повторная команда не нужна.")
+            info["step"] = "saved_state"
+            info["before_close"] = compiled_state(app)
+            if not info["before_close"]:
+                raise ValueError("Перед закрытием Application.IsCompiled = False.")
+            info["status"] = "awaiting_reopen"
+            print("VBA: перед закрытием IsCompiled = True.", flush=True)
+    except (Exception, KeyboardInterrupt) as exc:
+        info.update(status="interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
+                    error_type=type(exc).__name__)
+        # В журнал не копируем текст VBA, SQL или потенциально чувствительные
+        # сообщения COM. Подробности доступны в консоли и окне Access.
+        if isinstance(getattr(exc, "hresult", None), int):
+            info["hresult"] = f"0x{exc.hresult & 0xffffffff:08X}"
+        if isinstance(exc, KeyboardInterrupt):
+            raise
+        raise CompilationError(
+            f"Компиляция VBA не подтверждена ({info['step']}): {exc}\n"
+            "Готовая копия не создана. Сохраните сообщение Access и раздел vba отчёта."
+        ) from exc
+    write_report(log_path, report)
+
+
+def check_after_readback(app, report, log_path):
+    """Проверка текстов не должна сбросить состояние VBA."""
+    report["phase"] = "post_verify_compile"
+    info = report["vba"]
+    info.update(step="after_verify", status="in_progress")
+    try:
+        info["after_verify"] = compiled_state(app)
+        print(f"VBA: после сверки текстов IsCompiled = {info['after_verify']}.", flush=True)
+        if info["after_reopen"] is not True:
+            report["phase"] = "verify_compile"
+            info["step"] = "reopen_state"
+            raise ValueError("В новом экземпляре Access сразу после открытия "
+                             "IsCompiled = False. Сверка текстов выполнена отдельно.")
+        if not info["after_verify"]:
+            raise ValueError("После сверки текстов Application.IsCompiled = False.")
+    except Exception as exc:
+        info.update(status="failed", error_type=type(exc).__name__)
+        raise CompilationError(f"Компиляция VBA не подтверждена ({info['step']}): {exc}") from exc
+    info.update(status="ok", step="verified")
+    write_report(log_path, report)
+
+
+def one_session(path, changes, dispatch, report, log_path, *, reopened):
+    """Отдельный DispatchEx. SaveAll разрешён только на проверенной копии после записи."""
+    report["phase"] = "reopen" if reopened else "open"
+    write_report(log_path, report)
     app = dispatch("Access.Application")
     try:
         app.Visible = True
-        for phases in (("before", "write"), ("verify",)):
-            report["phase"] = "open" if len(phases) == 2 else "reopen"
-            if len(phases) == 1:
-                print("Повторное открытие копии и сверка всех объектов...")
-            app.OpenCurrentDatabase(str(path), True)
-            try:
-                if not Path(app.CurrentProject.FullName).samefile(path):
-                    raise RuntimeError("Открылась другая база. Остановка.")
-                for phase in phases:
-                    run_phase(app, changes, phase, report)
-                report["phase"] = "close"
-            finally:
-                app.CloseCurrentDatabase()
-    finally:
-        app.Quit(2)
+        app.OpenCurrentDatabase(str(path), True)
+        if not Path(app.CurrentProject.FullName).samefile(path):
+            raise RuntimeError("Открылась другая база. Остановка.")
+        if reopened:
+            check_project(app, report, log_path, reopened=True)
+            run_phase(app, changes, "verify", report)
+            check_after_readback(app, report, log_path)
+            report["phase"] = "quit_verifier"
+        else:
+            run_phase(app, changes, "before", report)
+            run_phase(app, changes, "write", report)
+            check_project(app, report, log_path, reopened=False)
+            if not Path(app.CurrentProject.FullName).samefile(path):
+                raise RuntimeError("Перед сохранением изменилась открытая база.")
+            report["phase"] = "quit_save_all"
+            print("VBA: завершение первого экземпляра Access с сохранением...", flush=True)
+        write_report(log_path, report)
+        # Не вызывать CloseCurrentDatabase перед Quit: к моменту SaveAll
+        # база должна быть открыта. Сверяющий экземпляр не сохраняет объекты.
+        app.Quit(AC_QUIT_SAVE_NONE if reopened else AC_QUIT_SAVE_ALL)
+    except BaseException:
+        try:
+            app.Quit(AC_QUIT_SAVE_NONE)
+            if reopened:
+                report["sessions"]["verify_closed"] = True
+        except Exception as cleanup:
+            report["quit_cleanup_error"] = type(cleanup).__name__
+        raise
+    report["sessions"]["verify_closed" if reopened else "save_all_completed"] = True
+
+
+def wait_for_release(path):
+    lock = path.with_suffix(".laccdb")
+    for delay in (0.1, 0.2, 0.4, 0.8, 1.5, 2):
+        if not lock.exists():
+            return
+        time.sleep(delay)
+    if lock.exists():
+        raise RuntimeError("Тестовая копия всё ещё занята Access. Не удаляйте файл блокировки.")
+
+
+def access_session(path, changes, dispatch, report, log_path):
+    for reopened in (False, True):
+        if reopened:
+            print("Открываю копию в новом экземпляре Access без повторной компиляции...", flush=True)
+        one_session(path, changes, dispatch, report, log_path, reopened=reopened)
+        gc.collect()
+        report["phase"] = "release_verifier" if reopened else "release_writer"
+        write_report(log_path, report)
+        wait_for_release(path)
 
 
 def write_report(path, data):
@@ -280,25 +437,35 @@ def build(source, output, change, dispatch, *, snapshot=None):
     final = dest / (source.stem + "_TEST.accdb")
     path = dest / "batch_report.json"
     report = {
-        "snapshot": snapshot, "source": source.name, "sha256_before": initial.hex(),
+        "build_version": BUILD_VERSION, "snapshot": snapshot, "source": source.name,
+        "sha256_before": initial.hex(),
         "phase": "copy", "status": "in_progress",
+        "sessions": {"save_all_completed": False, "verify_closed": False},
+        "vba": {"status": "pending", "step": "pending", "command_requested": False,
+                "before": None, "after_command": None, "before_close": None,
+                "after_reopen": None, "after_verify": None},
         "objects": [{"file": c.relative, "name": c.name, "type": c.kind,
                      "before": "pending", "write": "pending", "verify": "pending"}
                     for c in changes],
     }
-    print(f"Папка теста: {dest}")
+    print(f"Папка теста: {dest}\nAccessManager | {BUILD_VERSION}")
     write_report(path, report)
     try:
         with source.open("rb") as src, staged.open("xb") as out:
             shutil.copyfileobj(src, out)
         if lock.exists() or digest(staged) != initial or digest(source) != initial:
             raise RuntimeError("Источник занят или изменился при копировании.")
-        access_session(staged, changes, dispatch, report)
+        access_session(staged, changes, dispatch, report, path)
         gc.collect()
         report["phase"] = "source_check"
         report["sha256_after"] = digest(source).hex()
         if report["sha256_after"] != initial.hex() or lock.exists():
             raise RuntimeError("Источник занят или изменился за время теста.")
+        if not all(report["sessions"].values()):
+            raise RuntimeError("Не подтверждено завершение двух сеансов Access.")
+        if (report["vba"]["status"] != "ok" or not all(
+                report["vba"][k] is True for k in ("before_close", "after_reopen", "after_verify"))):
+            raise CompilationError("Нет подтверждения сохранённой компиляции VBA.")
         if not all(o[p] == "ok" for o in report["objects"] for p in PHASES):
             raise RuntimeError("Не пройдены все проверки.")
         report["phase"] = "publish"
@@ -317,10 +484,18 @@ def build(source, output, change, dispatch, *, snapshot=None):
     except (Exception, KeyboardInterrupt) as exc:
         report.update(status="failed", error_type=type(exc).__name__)
         try:
+            report["sha256_after"] = digest(source).hex()
+            if report["sha256_after"] == initial.hex():
+                print("Исходный SHA-256 совпал.")
+            else:
+                print("Внимание: контрольная сумма исходной базы изменилась.")
+        except OSError:
+            print("Не удалось проверить SHA-256 источника после остановки.")
+        try:
             write_report(path, report)
         except OSError as err:
             print(f"Не удалось записать отчёт: {err}")
-        print("Пакет не выпущен. Не используйте UNVERIFIED.accdb.")
+        print(f"Пакет не выпущен. Не используйте UNVERIFIED.accdb.\nОтчёт: {path}")
         raise
     report.update(status="ok", phase="finished", result=final.name)
     try:
@@ -329,7 +504,7 @@ def build(source, output, change, dispatch, *, snapshot=None):
         print(f"Проверка пройдена, но финальный статус журнала не записан: {exc}")
     print(f"Подтверждено: {len(changes)} из {len(changes)}. Исходный SHA-256 совпал.")
     print(f"Копия: {final}\nОтчёт: {path}")
-    print("Текст проверен. Компиляцию VBA и работу запросов проверьте в тестовой копии.")
+    print("Компиляция VBA подтверждена. Работу форм и результаты запросов проверьте в копии.")
     return final
 
 
