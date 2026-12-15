@@ -35,17 +35,31 @@ JOURNAL = LOGS / "access_manager.jsonl"
 STAMP = "%Y%m%d_%H%M%S_%f"
 MENU = {
     "1": "Проверить подключение к Access",
-    "2": "Создать резервную копию базы",
-    "3": "Экспортировать объекты Access",
+    "2": "Создать резервную копию рабочей базы",
+    "3": "Экспортировать объекты рабочей базы (не релиза)",
     "4": "Подготовить исходники VBA и SQL",
     "5": "Сравнить исходники с выгрузкой",
     "6": "Пакетное обновление + компиляция VBA в тестовой копии",
     "7": "Показать структуру базы по выгрузке",
     "8": "Просмотреть историю операций и изменений",
     "9": "Выбрать другую выгрузку",
+    "10": "Принять проверенную версию для разработки",
     "T": "Пробный пакет Base_GSO: модуль + форма + SQL + компиляция VBA",
     "0": "Выход",
 }
+
+
+def project():
+    from release_manager import Project
+    return Project(BASE / "releases", EXPORTS, SOURCE, TESTS, BACKUPS)
+
+
+def initial_snapshot():
+    active = project().active()
+    if active:
+        return active["snapshot"]
+    choices = snapshots()
+    return choices[0] if choices else None
 
 
 def load(path):
@@ -131,8 +145,11 @@ def select_snapshot():
     items = snapshots()
     if not items:
         raise ValueError("Нет успешных выгрузок. Выполните пункт 3.")
-    labels = [s + ("   [есть source]" if (SOURCE / s).is_dir() else "   [только экспорт]")
-              for s in items]
+    labels = []
+    for s in items:
+        version = load(EXPORTS / s / "manifest.json").get("release")
+        kind = "релиз " + version if version else "рабочая база"
+        labels.append(f"{s}   [{kind}]" + (" [есть source]" if (SOURCE / s).is_dir() else " [только экспорт]"))
     i = pick(labels, "Номер выгрузки")
     return items[i] if i is not None else None
 
@@ -249,19 +266,20 @@ def demo_changes(snap):
 
 def test_copy(snap, demo=False):
     import build_test_copy as batch
-    if not callable(getattr(batch, "check_project", None)):
+    if getattr(batch, "BUILD_VERSION", None) != "VBA 1.3":
         raise RuntimeError("Обновите build_test_copy.py вместе с main.py и перезапустите меню.")
     chosen = demo_changes(snap) if demo else batch.select_changes(differences(snap))
     if chosen is None:
         return None
     if not chosen:
         return "Нет подходящих изменений"
-    src = database()
-    if src.stem.casefold() != "base_gso":
-        raise ValueError("Этот модуль тестового импорта настроен только на Base_GSO.accdb.")
+    src, source_hash = project().origin(snap, database)
     if not batch.approve(src, TESTS, chosen):
         return None
-    result = batch.build(src, TESTS, chosen, dispatch(), snapshot=snap)
+    if project().origin(snap, database) != (src, source_hash):
+        raise ValueError("Изменилась основа сборки. Проверьте выгрузку.")
+    result = batch.build(src, TESTS, chosen, dispatch(), snapshot=snap, demo=demo,
+                         expected_sha=source_hash)
     listing = ", ".join(c.relative for c in chosen)
     return f"VBA: компиляция подтверждена | {len(chosen)}: {listing} -> {result}"
 
@@ -319,8 +337,12 @@ def history():
 
 
 def main():
-    choices = snapshots()
-    snap = choices[0] if choices else None
+    try:
+        snap = initial_snapshot()
+    except Exception as exc:
+        print(f"Не удалось выбрать основу разработки: {exc}")
+        print("Проверьте файлы обновления 1.3, releases и exports. Автоподмена базы запрещена.")
+        return 1
     previous = False
     while True:
         if previous:
@@ -329,13 +351,18 @@ def main():
                 print("Работа завершена.")
                 return 0
         previous = False
-        print("\n" + "=" * 56 + "\n  AccessManager  |  ACCESS_Python\n" + "=" * 56)
+        print("\n" + "=" * 56 + "\n  AccessManager VBA 1.3  |  ACCESS_Python\n" + "=" * 56)
         try:
-            print("База:", database(closed=False))
+            print("Рабочая база (2, 3):", database(closed=False))
         except (OSError, ValueError) as exc:
             print(f"База недоступна: {exc}")
         print("Выгрузка:", snap or "не выбрана")
         if snap:
+            try:
+                version = load(EXPORTS / snap / "manifest.json").get("release")
+                print("Основа для 6 и T:", f"релиз {version}" if version else "рабочая база")
+            except (OSError, ValueError):
+                print("Снимок недоступен.")
             print("Исходники:", SOURCE / snap if (SOURCE / snap).is_dir() else "ещё не подготовлены")
         print()
         for code, title in MENU.items():
@@ -346,8 +373,10 @@ def main():
         if action == "0":
             print("Работа завершена.")
             return 0
+        if not action:
+            continue
         if action not in MENU:
-            print("Выберите пункт от 0 до 9 или T.")
+            print("Выберите пункт от 0 до 10 или T.")
             continue
         previous = True
         print(f"\n{MENU[action]}")
@@ -355,7 +384,7 @@ def main():
             if action == "8":
                 history()
                 continue
-            if action in ("4", "5", "6", "7", "T") and (not snap or snap not in snapshots()):
+            if action in ("4", "5", "6", "7", "10", "T") and (not snap or snap not in snapshots()):
                 raise ValueError("Выберите завершённую выгрузку через 9 или создайте её через 3.")
             if action == "1":
                 import check_access
@@ -368,6 +397,12 @@ def main():
                 detail = export_db() if action == "3" else select_snapshot()
                 if detail:
                     snap = detail
+            elif action == "10":
+                from release_manager import accept
+                result = accept(project(), snap, database, differences, pick, dispatch)
+                detail = None
+                if result:
+                    snap, detail = result
             elif action == "T":
                 detail = test_copy(snap, demo=True)
             else:
