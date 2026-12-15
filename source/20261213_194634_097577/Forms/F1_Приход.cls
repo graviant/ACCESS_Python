@@ -30,68 +30,105 @@ Private Sub TogglePartyInputs(ByVal isExisting As Boolean)
 End Sub
 
 
-'Публичная процедура, которая найдёт нужную партию в подформе движений.
+' Прежний вызов по партии разрешён только при единственной строке прихода.
 Public Sub ShowParty(ByVal partyId As Long)
-    Dim vMoveId As Variant
-    Dim rsHead As DAO.Recordset
-    Dim frmLines As Form
-    Dim rsLines As DAO.Recordset
-
-    ' 1) Находим ДВИЖЕНИЕ (шапку) по партии в таблице строк 11_Движение_Строки
-    '    id_движения в 11_Движение_Строки ссылается на 10_Движение_Шапка.ID
-    vMoveId = DLookup("id_движения", "11_Движение_Строки", "id_партии=" & partyId)
-
-    If IsNull(vMoveId) Then
-        MsgBox "Для партии ID=" & partyId & " нет ни одной строки в движениях.", _
-               vbInformation, "Партия не используется в приходах/расходах"
-        Exit Sub
-    End If
-
-    ' 2) Переходим на нужную шапку движения в форме F1_Приход
-    Set rsHead = Me.RecordsetClone
-    rsHead.FindFirst "ID=" & CLng(vMoveId)   ' ID — PK таблицы 10_Движение_Шапка
-
-    If rsHead.NoMatch Then
-        MsgBox "Шапка движения с ID=" & vMoveId & " не найдена в текущей выборке формы.", _
-               vbInformation, "Шапка не найдена"
-        rsHead.Close
-        Set rsHead = Nothing
-        Exit Sub
-    End If
-
-    ' Устанавливаем форму на найденную запись шапки
-    Me.Bookmark = rsHead.Bookmark
-    rsHead.Close
-    Set rsHead = Nothing
-
-    ' 3) Теперь в подформе F1_MovementLines_Edit ищем строку с нужной партией
-    On Error Resume Next
-    Set frmLines = Me.[F1_MovementLines_Edit подчиненная форма].Form
-    On Error GoTo 0
-
-    If frmLines Is Nothing Then
-        MsgBox "Не удалось получить доступ к подформе F1_MovementLines_Edit.", _
-               vbExclamation, "ShowParty"
-        Exit Sub
-    End If
-
-    ' Обновляем подформу после смены шапки
-    frmLines.Requery
-
-    Set rsLines = frmLines.RecordsetClone
-    rsLines.FindFirst "id_партии=" & partyId
-
-    If rsLines.NoMatch Then
-        MsgBox "В строках выбранного движения запись с партией ID=" & partyId & _
-               " не найдена.", vbInformation, "Строка не найдена"
-    Else
-        frmLines.Bookmark = rsLines.Bookmark
-    End If
-
-    rsLines.Close
-    Set rsLines = Nothing
-    Set frmLines = Nothing
+    Call ShowReceipt(CStr(partyId))
 End Sub
+
+
+Private Function ReceiptNumber(ByVal token As String) As Long
+    If Len(token) = 0 Or Len(token) > 10 Or token Like "*[!0-9]*" Then GoTo InvalidKey
+    ReceiptNumber = CLng(token)
+    If ReceiptNumber > 0 Then Exit Function
+InvalidKey:
+    Err.Raise vbObjectError + 410, , "Некорректный идентификатор прихода."
+End Function
+
+
+' Ключ F4: движение:строка:партия. Номер документа для поиска не используется.
+Public Function ShowReceipt(ByVal receiptKey As String) As Boolean
+    On Error GoTo Failed
+    Dim parts As Variant, moveId As Long, lineId As Long, partyId As Long
+    Dim criteria As String, lineCriteria As String, fault As String
+    Dim db As DAO.Database, hits As DAO.Recordset
+    Dim rsHead As DAO.Recordset, rsLines As DAO.Recordset
+    Dim frmLines As Access.Form, frmValues As Access.Form
+
+    Set frmLines = Me.Controls("F1_MovementLines_Edit подчиненная форма").Form
+    Set frmValues = Me.Controls("F1_2_AH_AZ").Form
+    ' Не переходить с несохранённых записей и не сбрасывать несвязанные поля партии.
+    If mIsEditingArrival Or Me.Dirty Or frmLines.Dirty Or frmValues.Dirty _
+       Or frmLines!cmdEditParty.Caption = "Сохранить партию" _
+       Or frmValues!Edit_AZ.Caption = "Сохранить" Then
+        MsgBox "Сначала завершите редактирование прихода, партии или значения в F1.", vbExclamation, "Подробно"
+        Exit Function
+    End If
+
+    parts = Split(receiptKey, ":")
+    Select Case UBound(parts)
+        Case 2
+            moveId = ReceiptNumber(parts(0))
+            lineId = ReceiptNumber(parts(1))
+            partyId = ReceiptNumber(parts(2))
+            criteria = "[id_движения]=" & moveId & " AND [id_строки]=" & lineId & _
+                       " AND [id_партии]=" & partyId
+        Case 0
+            partyId = ReceiptNumber(parts(0))
+            criteria = "[id_партии]=" & partyId
+        Case Else
+            Err.Raise vbObjectError + 411, , "Неверный формат ключа прихода."
+    End Select
+
+    ' Этот запрос исключает расходы. Проверка выполняется до перемещения формы.
+    Set db = CurrentDb
+    Set hits = db.OpenRecordset("SELECT [id_движения], [id_строки] " & _
+        "FROM [F4_GSO_Arrivals_List] WHERE " & criteria, dbOpenSnapshot)
+    If hits.EOF Then
+        Err.Raise vbObjectError + 412, , "Приход не найден или изменён. Обновите список F4."
+    End If
+    moveId = hits.Fields("id_движения").Value
+    lineId = hits.Fields("id_строки").Value
+    hits.MoveNext
+    If Not hits.EOF Then
+        Err.Raise vbObjectError + 413, , "Для партии несколько строк. Выберите нужную в списке приходов F4."
+    End If
+    hits.Close
+    Set hits = Nothing
+
+    Set rsHead = Me.RecordsetClone
+    rsHead.FindFirst "[ID]=" & moveId & " AND [Вид_операции]='Приход'"
+    If rsHead.NoMatch Then
+        Err.Raise vbObjectError + 414, , "Документ не виден в F1. Проверьте фильтр формы или откройте её заново."
+    End If
+    Me.Bookmark = rsHead.Bookmark
+
+    ' Связь главной и подчинённой форм: ID -> id_движения.
+    frmLines.Requery
+    Set rsLines = frmLines.RecordsetClone
+    lineCriteria = "[id_строки]=" & lineId & " AND [id_движения]=" & moveId & _
+                   " AND [id_партии]=" & partyId
+    rsLines.FindFirst lineCriteria
+    If rsLines.NoMatch Then
+        Err.Raise vbObjectError + 415, , "Нужная строка не видна в подформе. Проверьте её фильтр."
+    End If
+    frmLines.Bookmark = rsLines.Bookmark
+    If Nz(Me.Recordset.Fields("ID").Value, 0) <> moveId _
+       Or Nz(frmLines.Recordset.Fields("id_строки").Value, 0) <> lineId _
+       Or Nz(frmLines.Recordset.Fields("id_движения").Value, 0) <> moveId _
+       Or Nz(frmLines.Recordset.Fields("id_партии").Value, 0) <> partyId Then
+        Err.Raise vbObjectError + 416, , "Не удалось подтвердить выбранную позицию."
+    End If
+    If Nz(Me!txtCurrentPartyID, 0) <> partyId Then
+        Me!txtCurrentPartyID = partyId
+        Me.Controls("F1_2_AH_AZ").Requery
+    End If
+    ShowReceipt = True
+    Exit Function
+
+Failed:
+    fault = Err.Description
+    MsgBox "Переход не выполнен. " & fault, vbExclamation, "Подробно"
+End Function
 
 
 Private Sub cmdEditArrival_Click()
@@ -145,13 +182,11 @@ Private Sub Form_Load()
 
     Me!cmdEditArrival.Caption = "Редактировать приход"
 
-    ' ===== ДОБАВЛЕННЫЙ БЛОК =====
-    ' Если форму открыли с параметром (из F4_GSO_Arrivals и т.п.),
-    ' в OpenArgs лежит ID партии – позиционируемся на неё
+    ' Прямое открытие без параметров оставляет штатный режим F1.
     If Len(Nz(Me.OpenArgs, "")) > 0 Then
-        Dim pid As Long
-        pid = CLng(Me.OpenArgs)
-        ShowParty pid
+        If Not ShowReceipt(CStr(Me.OpenArgs)) Then
+            ' Не оставлять пользователю случайный документ вместо выбранного.
+            DoCmd.Close acForm, Me.Name, acSaveNo
+        End If
     End If
-    ' ============================
 End Sub

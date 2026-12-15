@@ -23,24 +23,55 @@ End Sub
 
 
 Private Sub cmdMore_Click()
-    Dim pid As Long
+    On Error GoTo Failed
+    Const TARGET_FORM As String = "F1_Приход"
+    Dim moveId As Long, lineId As Long, partyId As Long
+    Dim receiptKey As String
+    Dim target As Object
 
-    If IsNull(Me!id_партии) Or Nz(Me!id_партии, 0) = 0 Then
-        MsgBox "Не указан ID партии для этой строки.", vbExclamation, "Нет партии"
+    If Me.NewRecord Or Me.Dirty Then
+        MsgBox "Выберите сохранённую строку прихода.", vbInformation, "Подробно"
+        Exit Sub
+    End If
+    With Me.Recordset
+        If .BOF Or .EOF Then
+            MsgBox "В списке нет текущего прихода.", vbInformation, "Подробно"
+            Exit Sub
+        End If
+        moveId = Nz(.Fields("id_движения").Value, 0)
+        lineId = Nz(.Fields("id_строки").Value, 0)
+        partyId = Nz(.Fields("id_партии").Value, 0)
+    End With
+    If moveId <= 0 Or lineId <= 0 Or partyId <= 0 Then
+        MsgBox "У строки нет документа, позиции или партии. Обновите список.", vbExclamation, "Подробно"
         Exit Sub
     End If
 
-    pid = Nz(Me!id_партии, 0)
+    receiptKey = CStr(moveId) & ":" & CStr(lineId) & ":" & CStr(partyId)
+    If CurrentProject.AllForms(TARGET_FORM).IsLoaded Then
+        ' Уже открытая форма не получит новое событие Load.
+        Set target = Forms(TARGET_FORM)
+        If target.CurrentView <> 1 Then
+            MsgBox "Закройте F1_Приход в другом режиме просмотра.", vbExclamation, "Подробно"
+            Exit Sub
+        End If
+        If Not target.ShowReceipt(receiptKey) Then Exit Sub
+        target.Visible = True
+        On Error GoTo FocusFailed
+        target.SetFocus
+    Else
+        DoCmd.OpenForm FormName:=TARGET_FORM, View:=acNormal, _
+                       WindowMode:=acDialog, OpenArgs:=receiptKey
+    End If
+    Exit Sub
 
-    ' Открываем F1_Приход как диалог и передаём ID партии
-    DoCmd.OpenForm _
-        "F1_Приход", _
-        acNormal, _
-        , _
-        , _
-        , _
-        acDialog, _
-        pid
+FocusFailed:
+    MsgBox "Позиция выбрана. Закройте список приходов, чтобы увидеть открытую F1_Приход.", vbInformation
+    Exit Sub
+Failed:
+    If Err.Number <> 2501 Then
+        MsgBox "Не удалось открыть приход: " & Err.Description, vbExclamation, "Подробно"
+    End If
 End Sub
 
 
