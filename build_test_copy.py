@@ -17,7 +17,7 @@ OUTPUT = BASE / "test_copies"
 AC_COMPILE_AND_SAVE_ALL_MODULES = 126
 AC_QUIT_SAVE_ALL = 1
 AC_QUIT_SAVE_NONE = 2
-BUILD_VERSION = "VBA 1.2"
+BUILD_VERSION = "VBA 1.3"
 
 
 class CompilationError(RuntimeError):
@@ -422,7 +422,12 @@ def write_report(path, data):
     tmp.replace(path)
 
 
-def build(source, output, change, dispatch, *, snapshot=None):
+def change_hash(change):
+    value = sql_key(change.new) if change.kind == "Queries" else normalize(change.new)
+    return sha256(json.dumps(value, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def build(source, output, change, dispatch, *, snapshot=None, demo=False, expected_sha=None):
     """Принимает как один Change старой версии, так и набор Change."""
     changes = checked(change)
     if not source.is_file() or source.suffix.lower() != ".accdb":
@@ -431,6 +436,8 @@ def build(source, output, change, dispatch, *, snapshot=None):
     if lock.exists():
         raise ValueError("Есть файл блокировки исходной базы. Закройте Access.")
     initial = digest(source)
+    if expected_sha is not None and initial.hex() != expected_sha:
+        raise ValueError("Контрольная сумма основы изменилась. Сборка отменена.")
     dest = output / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     dest.mkdir(parents=True, exist_ok=False)
     staged = dest / "UNVERIFIED.accdb"
@@ -438,6 +445,7 @@ def build(source, output, change, dispatch, *, snapshot=None):
     path = dest / "batch_report.json"
     report = {
         "build_version": BUILD_VERSION, "snapshot": snapshot, "source": source.name,
+        "mode": "demo" if demo else "batch",
         "sha256_before": initial.hex(),
         "phase": "copy", "status": "in_progress",
         "sessions": {"save_all_completed": False, "verify_closed": False},
@@ -445,6 +453,7 @@ def build(source, output, change, dispatch, *, snapshot=None):
                 "before": None, "after_command": None, "before_close": None,
                 "after_reopen": None, "after_verify": None},
         "objects": [{"file": c.relative, "name": c.name, "type": c.kind,
+                     "new_sha256": change_hash(c),
                      "before": "pending", "write": "pending", "verify": "pending"}
                     for c in changes],
     }
@@ -469,6 +478,7 @@ def build(source, output, change, dispatch, *, snapshot=None):
         if not all(o[p] == "ok" for o in report["objects"] for p in PHASES):
             raise RuntimeError("Не пройдены все проверки.")
         report["phase"] = "publish"
+        report["result_sha256"] = digest(staged).hex()
         write_report(path, report)
         for delay in (0, .1, .25, .5, 1, 2):
             time.sleep(delay)
