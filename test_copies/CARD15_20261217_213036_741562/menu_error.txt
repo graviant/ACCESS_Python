@@ -1,0 +1,9 @@
+﻿GSO 1.4, сборщик 4
+Traceback (most recent call last):
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 136, in scratch
+    yield temp
+  File "J:\Programmation\ACCESS_Python\GSO_15\main_15.py", line 154, in build
+    count=rm.verify_export(out,template,expected,temp/"source",changed=[REL.as_posix()])
+  File "J:\Programmation\ACCESS_Python\release_manager.py", line 319, in verify_export
+    raise ValueError("Не совпадает " + ", ".join(failures)
+ValueError: Не совпадает Forms/F3_Write_off.cls, Forms/F4_GSO_Arrivals.cls, Forms/F5_Main_Menu.cls, Modules/modDiagNames.bas, Modules/modPartiesOps.bas. Релиз не принят. Сохраните строки расхождений из консоли.

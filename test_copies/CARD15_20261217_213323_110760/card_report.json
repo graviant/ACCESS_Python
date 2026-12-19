@@ -1,0 +1,20 @@
+{
+  "status": "check_only",
+  "snapshot": "20261217_205636_190807",
+  "tables_checked": 11,
+  "files_checked": 21,
+  "changed_form": "F0_GSO_Add_New",
+  "check_sha256": "d782746398e08b38f18548fc1019af44cb6cdaed31791920cded43b3b560bf62",
+  "source_hash": "9bf2389488f92de9365b1814b28c4b0ca1b727f4a2e53f12386663564317d132",
+  "case_only": {
+    "parent": [],
+    "check": [
+      "Forms/F0_GSO_Add_New.cls",
+      "Forms/F3_Write_off.cls",
+      "Forms/F4_GSO_Arrivals.cls",
+      "Forms/F5_Main_Menu.cls",
+      "Modules/modDiagNames.bas",
+      "Modules/modPartiesOps.bas"
+    ]
+  }
+}

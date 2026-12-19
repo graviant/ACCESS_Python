@@ -1,0 +1,24 @@
+﻿GSO 1.4, сборщик 2
+Traceback (most recent call last):
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 241, in write_existing
+    match_code(batch.read_module(module),change.new,"После записи")
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 189, in match_code
+    raise ValueError(f"{title}: различие в строке {i+1}. "
+ValueError: После записи: различие в строке 182. Ожидалось '        Me!Вид_операции.DefaultValue = """Приход"""', в Access '        Me!Вид_операции.defaultValue = """Приход"""'. Строк: ожидалось 228, получено 228.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 133, in scratch
+    yield temp
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 336, in build
+    write_form_copy(stage,changes(p,state),dispatch)
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 263, in write_form_copy
+    session(path,dispatch,write,save=True)
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 164, in session
+    result=action(app)
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 257, in write
+    write_existing(app,change)
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 248, in write_existing
+    raise RuntimeError(f"{name}, {step}: {exc}") from exc
+RuntimeError: F1_Приход, контроль записанного VBA: После записи: различие в строке 182. Ожидалось '        Me!Вид_операции.DefaultValue = """Приход"""', в Access '        Me!Вид_операции.defaultValue = """Приход"""'. Строк: ожидалось 228, получено 228.

@@ -1,0 +1,23 @@
+{
+  "files": {
+    "main.py": "ok",
+    "build_test_copy.py": "ok"
+  },
+  "first": {
+    "step": "finished",
+    "opened": false,
+    "compile_requested": true,
+    "after_command": true,
+    "before_quit": true
+  },
+  "reopen": {
+    "step": "finished",
+    "opened": true,
+    "trusted": true,
+    "reference_count": 4,
+    "broken_references": 0,
+    "module_opened": true,
+    "after_checks": true
+  },
+  "source_unchanged": true
+}

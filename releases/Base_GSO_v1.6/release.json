@@ -1,0 +1,19 @@
+{
+  "version": "1.6",
+  "snapshot": "20261219_003539_885154",
+  "parent_snapshot": "20261217_205636_190807",
+  "parent_version": "1.4",
+  "description": "F0: черновик, проверка дублей, подстановка характеристик, единое сохранение",
+  "validator": "GSO_16",
+  "accepted_at": "2026-12-19T00:35:59",
+  "batch": "REBUILT_1.4",
+  "confirmed_by_user": true,
+  "database_sha256": "cc85d8bea634c9dc4efb0d8ae50709e3555384785986801c89e7eec581d4396f",
+  "built_sha256": "cc85d8bea634c9dc4efb0d8ae50709e3555384785986801c89e7eec581d4396f",
+  "parent_sha256": "53e4ef2c55e45f818ee5f467a1926d31a810ed6a97ecf82066c13c4cecbae231",
+  "export_sha256": "fcf30d51742a2be05b5057c2d76428a7a5404428911f45239d572f66bc3219cf",
+  "source_sha256": "5c581965c27867a08e42969d2185f2ba19a097be75dd347dfc7f5887be3ed234",
+  "report_sha256": "19d1858edb4d74694d0b6f82b437ee1af254c177a226f3020d9dcd5cf52c44ca",
+  "tables_checked": 11,
+  "files_checked": 21
+}

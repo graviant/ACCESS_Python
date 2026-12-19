@@ -1,0 +1,20 @@
+{
+  "version": "1.2",
+  "description": "F3_Write_off: безопасное списание целых упаковок, транзакции DAO, контроль остатка, проверка ввода, подтверждение операции и дополнительные реквизиты",
+  "snapshot": "20261215_215233_255933",
+  "parent_snapshot": "20261215_201517_096646",
+  "validator": "1.3.1",
+  "equivalent_sql": [],
+  "parent_version": "1.1",
+  "accepted_at": "2026-12-15T21:52:43",
+  "batch": "20261215_210353_051760",
+  "database_sha256": "e4029f4c7726dedf49ea685a2a6040c073e877daac37dd97954f7fee59924739",
+  "built_sha256": "e4029f4c7726dedf49ea685a2a6040c073e877daac37dd97954f7fee59924739",
+  "parent_sha256": "7672b0144c41715e960b2e10a8d8072807302b7229c94bf8a2a422e1c0e9381f",
+  "report_sha256": "b73101e9c278cda8ebafa057c5902a00b117eafc72d398d32a3516656ac7cec2",
+  "export_sha256": "a7acd1ba4cb9080028820239b36bb4c2fbf6b71f79d6559fe56bf851fd40f1ea",
+  "source_sha256": "2f0ff603e88ae28ba24a547cc3914f3765fa1d56ccd4ba0281f5275041f409d3",
+  "tables_checked": 11,
+  "files_checked": 20,
+  "confirmed_by_user": true
+}

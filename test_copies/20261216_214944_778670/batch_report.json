@@ -1,0 +1,37 @@
+{
+  "build_version": "VBA 1.3",
+  "snapshot": "20261215_215233_255933",
+  "source": "Base_GSO.accdb",
+  "mode": "batch",
+  "sha256_before": "e4029f4c7726dedf49ea685a2a6040c073e877daac37dd97954f7fee59924739",
+  "phase": "finished",
+  "status": "ok",
+  "sessions": {
+    "save_all_completed": true,
+    "verify_closed": true
+  },
+  "vba": {
+    "status": "ok",
+    "step": "verified",
+    "command_requested": true,
+    "before": false,
+    "after_command": true,
+    "before_close": true,
+    "after_reopen": true,
+    "after_verify": true
+  },
+  "objects": [
+    {
+      "file": "Forms/F2_GSO_Browser.cls",
+      "name": "F2_GSO_Browser",
+      "type": "Forms",
+      "new_sha256": "04ed9f395c7e8a4f5cae36ff8ea02e131a88ec0131e32b13b005a029a3676ad9",
+      "before": "ok",
+      "write": "ok",
+      "verify": "ok"
+    }
+  ],
+  "sha256_after": "e4029f4c7726dedf49ea685a2a6040c073e877daac37dd97954f7fee59924739",
+  "result_sha256": "786a0ff85ca7a53143b5b6a02e6637359be87fd78b5ff326dc994ff034c5814f",
+  "result": "Base_GSO_TEST.accdb"
+}

@@ -1,0 +1,50 @@
+{
+  "build_version": "VBA 1.2",
+  "snapshot": "20261213_194634_097577",
+  "source": "Base_GSO.accdb",
+  "sha256_before": "22afdf25bead525e37eb962d3a2d29c53709e17d247ce33a7a0c6df4969e5b2b",
+  "phase": "finished",
+  "status": "ok",
+  "sessions": {
+    "save_all_completed": true,
+    "verify_closed": true
+  },
+  "vba": {
+    "status": "ok",
+    "step": "verified",
+    "command_requested": true,
+    "before": false,
+    "after_command": true,
+    "before_close": true,
+    "after_reopen": true,
+    "after_verify": true
+  },
+  "objects": [
+    {
+      "file": "Queries/F4_GSO_Arrivals_List.sql",
+      "name": "F4_GSO_Arrivals_List",
+      "type": "Queries",
+      "before": "ok",
+      "write": "ok",
+      "verify": "ok"
+    },
+    {
+      "file": "Forms/F1_Приход.cls",
+      "name": "F1_Приход",
+      "type": "Forms",
+      "before": "ok",
+      "write": "ok",
+      "verify": "ok"
+    },
+    {
+      "file": "Forms/F4_GSO_Arrivals.cls",
+      "name": "F4_GSO_Arrivals",
+      "type": "Forms",
+      "before": "ok",
+      "write": "ok",
+      "verify": "ok"
+    }
+  ],
+  "sha256_after": "22afdf25bead525e37eb962d3a2d29c53709e17d247ce33a7a0c6df4969e5b2b",
+  "result": "Base_GSO_TEST.accdb"
+}

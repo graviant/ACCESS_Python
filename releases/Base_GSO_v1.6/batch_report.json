@@ -1,0 +1,18 @@
+{
+  "snapshot": "20261217_205636_190807",
+  "tables_checked": 11,
+  "files_checked": 21,
+  "changed_form": "F0_GSO_Add_New",
+  "database_sha256": "cc85d8bea634c9dc4efb0d8ae50709e3555384785986801c89e7eec581d4396f",
+  "vba_sha256": "ca32cfdb449f0118a0376a987812580aa128a38ac319a040cce1568dd2659f84",
+  "case_only": [
+    "Forms/F0_GSO_Add_New.cls",
+    "Forms/F3_Write_off.cls",
+    "Forms/F4_GSO_Arrivals.cls",
+    "Forms/F5_Main_Menu.cls",
+    "Modules/modDiagNames.bas",
+    "Modules/modPartiesOps.bas"
+  ],
+  "status": "verified_clean",
+  "verifier": "GSO_16"
+}

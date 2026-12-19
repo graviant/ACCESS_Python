@@ -1,0 +1,16 @@
+{
+  "status": "check_only",
+  "snapshot": "20261217_205636_190807",
+  "tables_checked": 11,
+  "files_checked": 21,
+  "changed_form": "F0_GSO_Add_New",
+  "check_sha256": "b07652836d8982eb7acdd6b8bc1eaa9d02aed3bdee674d994affcf33a95203cc",
+  "case_only": [
+    "Forms/F0_GSO_Add_New.cls",
+    "Forms/F3_Write_off.cls",
+    "Forms/F4_GSO_Arrivals.cls",
+    "Forms/F5_Main_Menu.cls",
+    "Modules/modDiagNames.bas",
+    "Modules/modPartiesOps.bas"
+  ]
+}

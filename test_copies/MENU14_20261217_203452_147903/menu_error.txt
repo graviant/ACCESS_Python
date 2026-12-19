@@ -1,0 +1,16 @@
+﻿GSO 1.4, сборщик 3
+Traceback (most recent call last):
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 136, in scratch
+    yield temp
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 381, in build
+    write_form_copy(stage,changes(p,state),dispatch)
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 297, in write_form_copy
+    session(path,dispatch,write,save=True)
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 167, in session
+    result=action(app)
+  File "J:\Programmation\ACCESS_Python\GSO_14\main_14.py", line 293, in write
+    create_menu(app,texts()[MENU],reader)
+  File "J:\Programmation\ACCESS_Python\GSO_14\layout.py", line 82, in create_menu
+    section = form.Section(0)
+  File "<COMObject CreateForm>", line 2, in Section
+pywintypes.com_error: (-2147352573, 'Член группы не найден.', None, None)

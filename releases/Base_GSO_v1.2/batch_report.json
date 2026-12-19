@@ -1,0 +1,37 @@
+{
+  "build_version": "VBA 1.3",
+  "snapshot": "20261215_201517_096646",
+  "source": "Base_GSO.accdb",
+  "mode": "batch",
+  "sha256_before": "7672b0144c41715e960b2e10a8d8072807302b7229c94bf8a2a422e1c0e9381f",
+  "phase": "finished",
+  "status": "ok",
+  "sessions": {
+    "save_all_completed": true,
+    "verify_closed": true
+  },
+  "vba": {
+    "status": "ok",
+    "step": "verified",
+    "command_requested": true,
+    "before": false,
+    "after_command": true,
+    "before_close": true,
+    "after_reopen": true,
+    "after_verify": true
+  },
+  "objects": [
+    {
+      "file": "Forms/F3_Write_off.cls",
+      "name": "F3_Write_off",
+      "type": "Forms",
+      "new_sha256": "d019646f8300be69e7ee418ec2212bfca6b2434ec9e2247e17d20f1496410753",
+      "before": "ok",
+      "write": "ok",
+      "verify": "ok"
+    }
+  ],
+  "sha256_after": "7672b0144c41715e960b2e10a8d8072807302b7229c94bf8a2a422e1c0e9381f",
+  "result_sha256": "e4029f4c7726dedf49ea685a2a6040c073e877daac37dd97954f7fee59924739",
+  "result": "Base_GSO_TEST.accdb"
+}

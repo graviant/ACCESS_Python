@@ -1,0 +1,20 @@
+{
+  "version": "1.3",
+  "description": "контроль сроков годности, пять режимов отображения, цветовая индикация режима, фильтр «Любые показатели», исправление сброса фильтра качества",
+  "snapshot": "20261216_222244_003030",
+  "parent_snapshot": "20261215_215233_255933",
+  "validator": "1.3.1",
+  "equivalent_sql": [],
+  "parent_version": "1.2",
+  "accepted_at": "2026-12-16T22:22:54",
+  "batch": "20261216_221828_414237",
+  "database_sha256": "0a0fa5efc42adafc91047ab78c070d072d19db72ea46899c7954b7f52a808fd3",
+  "built_sha256": "0a0fa5efc42adafc91047ab78c070d072d19db72ea46899c7954b7f52a808fd3",
+  "parent_sha256": "e4029f4c7726dedf49ea685a2a6040c073e877daac37dd97954f7fee59924739",
+  "report_sha256": "3e285b74f33e6e2867bc46693b300fbb88c35c82d633f6d719f61cb2890ad3d4",
+  "export_sha256": "c3e4c58d481d9509f4906214ded7e7ee43ad7996adbc7674996e854f3b7279cb",
+  "source_sha256": "4ebb62cb82acef5b13d83953d978ccad4c5dcdff0e73bfc5272b263b1e9c4de8",
+  "tables_checked": 11,
+  "files_checked": 20,
+  "confirmed_by_user": true
+}
